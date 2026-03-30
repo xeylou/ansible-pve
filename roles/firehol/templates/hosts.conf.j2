@@ -1,0 +1,9 @@
+#FHVER: 1:213
+
+local_network="{{ local_network }}"
+public_ip="{{ public_ip }}"
+
+{% for name, host in existing_hosts.items() %}
+{{ name }}_ip="{{ host.ip }}"
+{% endfor %}
+{{ ct_name }}_ip="{{ ct_ip }}"

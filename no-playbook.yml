@@ -1,0 +1,99 @@
+---
+- name: remove container and restore configurations
+  hosts: pve
+  become: true
+
+  tasks:
+    - name: disable Nginx site
+      ansible.builtin.file:
+        path: "/etc/nginx/sites-enabled/{{ ct_name }}.{{ domain_suffix }}"
+        state: absent
+
+    - name: remove Nginx config
+      ansible.builtin.file:
+        path: "/etc/nginx/sites-available/{{ ct_name }}.{{ domain_suffix }}"
+        state: absent
+
+    - name: validate Nginx configuration
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+
+    - name: reload Nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded
+
+    - name: stop container
+      ansible.builtin.command:
+        cmd: pct stop {{ ct_id }}
+      failed_when: false
+      changed_when: true
+
+    - name: destroy container
+      ansible.builtin.command:
+        cmd: pct destroy {{ ct_id }}
+      failed_when: false
+      changed_when: true
+
+    - name: restore hosts.conf
+      ansible.builtin.copy:
+        dest: /etc/firehol/services/hosts.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          #FHVER: 1:213
+
+          local_network="{{ local_network }}"
+          public_ip="{{ public_ip }}"
+
+          {% for name, host in existing_hosts.items() %}
+          {{ name }}_ip="{{ host.ip }}"
+          {% endfor %}
+
+    - name: restore firehol.conf
+      ansible.builtin.copy:
+        dest: /etc/firehol/firehol.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          version 6
+
+          # ssh
+          {% for name, host in existing_hosts.items() %}
+          dnat4 to "${{'{'}}{{ name }}_ip{{'}'}}":22 inface {{ public_interface }} proto tcp dport {{ host.ssh_dnat_port }}
+          {% endfor %}
+
+          interface4 {{ internal_bridge }} vmlan src "${local_network}"
+              policy accept
+
+          interface4 {{ public_interface }} internet src any dst "${public_ip}"
+              protection strong
+              server "ping ssh http https proxmox" accept
+          {% for name, host in existing_hosts.items() %}
+              server custom dnat_ssh_{{ name }} tcp/{{ host.ssh_dnat_port }} default accept
+          {% endfor %}
+              server ident reject with tcp-reset
+              client all accept
+
+          router4 vmlan2internet inface {{ internal_bridge }} outface {{ public_interface }}
+              masquerade
+              server all accept
+
+          router4 internet2vmlan inface {{ public_interface }} outface {{ internal_bridge }}
+              server ssh accept dst "${local_network}"
+
+    - name: restart Firehol
+      ansible.builtin.command:
+        cmd: firehol restart
+      changed_when: true
+
+    - name: done
+      ansible.builtin.debug:
+        msg:
+          - "container {{ ct_name }} (vmid {{ ct_id }}) has been removed"
+          - "nginx & firehol configurations restored to their previous state"
+          - "you can remove {{ ct_name }}.{{ domain_suffix }} from your /etc/hosts"
+...

@@ -1,0 +1,85 @@
+---
+- name: check if container already exists
+  ansible.builtin.command:
+    cmd: pct status {{ ct_id }}
+  register: ct_check
+  failed_when: false
+  changed_when: false
+
+- name: copy SSH public key to Proxmox
+  ansible.builtin.copy:
+    src: "{{ ct_ssh_pubkey }}"
+    dest: /tmp/ct_ssh_pubkey.pub
+    mode: "0600"
+  when:
+    - ct_check.rc != 0
+    - ct_ssh_pubkey | length > 0
+
+- name: create LXC container (with SSH key)
+  ansible.builtin.command:
+    argv:
+      - pct
+      - create
+      - "{{ ct_id }}"
+      - "/var/lib/vz/template/cache/{{ ct_template }}"
+      - --hostname
+      - "{{ ct_name }}"
+      - --memory
+      - "{{ ct_memory }}"
+      - --cores
+      - "{{ ct_cores }}"
+      - --rootfs
+      - "{{ ct_storage }}:{{ ct_disk }}"
+      - --net0
+      - "name=eth0,bridge={{ internal_bridge }},ip={{ ct_ip }}/{{ netmask }},gw={{ gateway }}"
+      - --password
+      - "{{ ct_password }}"
+      - --ssh-public-keys
+      - /tmp/ct_ssh_pubkey.pub
+  when:
+    - ct_check.rc != 0
+    - ct_ssh_pubkey | length > 0
+
+- name: create LXC container (without SSH key)
+  ansible.builtin.command:
+    argv:
+      - pct
+      - create
+      - "{{ ct_id }}"
+      - "/var/lib/vz/template/cache/{{ ct_template }}"
+      - --hostname
+      - "{{ ct_name }}"
+      - --memory
+      - "{{ ct_memory }}"
+      - --cores
+      - "{{ ct_cores }}"
+      - --rootfs
+      - "{{ ct_storage }}:{{ ct_disk }}"
+      - --net0
+      - "name=eth0,bridge={{ internal_bridge }},ip={{ ct_ip }}/{{ netmask }},gw={{ gateway }}"
+      - --password
+      - "{{ ct_password }}"
+  when:
+    - ct_check.rc != 0
+    - ct_ssh_pubkey | length == 0
+
+- name: remove temporary SSH key file
+  ansible.builtin.file:
+    path: /tmp/ct_ssh_pubkey.pub
+    state: absent
+  when: ct_ssh_pubkey | length > 0
+
+- name: start container
+  ansible.builtin.command:
+    cmd: pct start {{ ct_id }}
+  register: ct_start
+  failed_when: ct_start.rc != 0 and 'already running' not in ct_start.stderr
+  changed_when: ct_start.rc == 0
+
+- name: wait for container to be reachable
+  ansible.builtin.wait_for:
+    host: "{{ ct_ip }}"
+    port: 22
+    timeout: 30
+    delay: 5
+...

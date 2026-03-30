@@ -1,0 +1,25 @@
+---
+- name: deploy Nginx vhost
+  ansible.builtin.template:
+    src: site.conf.j2
+    dest: "/etc/nginx/sites-available/{{ ct_name }}.{{ domain_suffix }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload Nginx
+
+- name: enable site
+  ansible.builtin.file:
+    src: "/etc/nginx/sites-available/{{ ct_name }}.{{ domain_suffix }}"
+    dest: "/etc/nginx/sites-enabled/{{ ct_name }}.{{ domain_suffix }}"
+    state: link
+  notify: reload Nginx
+
+- name: validate Nginx configuration
+  ansible.builtin.command:
+    cmd: nginx -t
+  changed_when: false
+
+- name: apply Nginx changes
+  ansible.builtin.meta: flush_handlers
+...

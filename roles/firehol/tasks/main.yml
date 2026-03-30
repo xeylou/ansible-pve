@@ -1,0 +1,22 @@
+---
+- name: deploy hosts.conf
+  ansible.builtin.template:
+    src: hosts.conf.j2
+    dest: /etc/firehol/services/hosts.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart firehol
+
+- name: deploy firehol.conf
+  ansible.builtin.template:
+    src: firehol.conf.j2
+    dest: /etc/firehol/firehol.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart firehol
+
+- name: apply firehol changes
+  ansible.builtin.meta: flush_handlers
+...

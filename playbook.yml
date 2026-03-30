@@ -1,0 +1,31 @@
+---
+- name: deploy an LXC container on Proxmox
+  hosts: pve
+  become: true
+  roles:
+    - lxc-create
+    - firehol
+    - webservice
+    - nginx-reverse-proxy
+
+  post_tasks:
+    - name: done (with ssh key)
+      ansible.builtin.debug:
+        msg:
+          - "container {{ ct_name }} (VMID {{ ct_id }}, {{ ct_ip }}) is deployed"
+          - "firehol updated, web service verified, nginx rv proxy configured"
+          - "add '{{ public_ip }}  {{ ct_name }}.{{ domain_suffix }}' to your /etc/hosts"
+          - "ssh key '{{ ct_ssh_pubkey }}' has been pushed to the ct"
+          - "ssh access: ssh -p {{ ct_ssh_dnat_port }} root@{{ public_ip }}"
+      when: ct_ssh_pubkey | length > 0
+
+    - name: done (without ssh key)
+      ansible.builtin.debug:
+        msg:
+          - "container {{ ct_name }} (VMID {{ ct_id }}, {{ ct_ip }}) deployed"
+          - "firehol updated, web service verified, nginx rv proxy configured"
+          - "add '{{ public_ip }}  {{ ct_name }}.{{ domain_suffix }}' to your /etc/hosts"
+          - "ssh access: ssh -p {{ ct_ssh_dnat_port }} root@{{ public_ip }} # (password: {{ ct_password }})"
+          - "tip: set ct_ssh_pubkey in group_vars/all.yml to use ssh key authentication"
+      when: ct_ssh_pubkey | length == 0
+...

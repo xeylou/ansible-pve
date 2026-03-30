@@ -1,0 +1,27 @@
+version 6
+
+# ssh
+{% for name, host in existing_hosts.items() %}
+dnat4 to "${{'{'}}{{ name }}_ip{{'}'}}":22 inface {{ public_interface }} proto tcp dport {{ host.ssh_dnat_port }}
+{% endfor %}
+dnat4 to "${{'{'}}{{ ct_name }}_ip{{'}'}}":22 inface {{ public_interface }} proto tcp dport {{ ct_ssh_dnat_port }}
+
+interface4 {{ internal_bridge }} vmlan src "${local_network}"
+    policy accept
+
+interface4 {{ public_interface }} internet src any dst "${public_ip}"
+    protection strong
+    server "ping ssh http https proxmox" accept
+{% for name, host in existing_hosts.items() %}
+    server custom dnat_ssh_{{ name }} tcp/{{ host.ssh_dnat_port }} default accept
+{% endfor %}
+    server custom dnat_ssh_{{ ct_name }} tcp/{{ ct_ssh_dnat_port }} default accept
+    server ident reject with tcp-reset
+    client all accept
+
+router4 vmlan2internet inface {{ internal_bridge }} outface {{ public_interface }}
+    masquerade
+    server all accept
+
+router4 internet2vmlan inface {{ public_interface }} outface {{ internal_bridge }}
+    server ssh accept dst "${local_network}"

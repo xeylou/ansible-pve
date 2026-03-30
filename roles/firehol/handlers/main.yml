@@ -1,0 +1,6 @@
+---
+- name: restart firehol
+  ansible.builtin.command:
+    cmd: firehol restart
+  changed_when: true
+...

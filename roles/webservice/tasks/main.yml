@@ -1,0 +1,14 @@
+---
+- name: check web service is running inside container
+  ansible.builtin.command:
+    cmd: "pct exec {{ ct_id }} -- curl -s -o /dev/null -w %{http_code} http://localhost"
+  register: web_check
+  changed_when: false
+  retries: 3
+  delay: 5
+  until: web_check.stdout is search('^[23]')
+
+- name: show result
+  ansible.builtin.debug:
+    msg: "web service {{ ct_name }} ({{ ct_ip }}): HTTP {{ web_check.stdout }}"
+...

@@ -1,0 +1,104 @@
+---
+- name: deploy an lxc container via Proxmox api
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    proxmox_api: "https://{{ proxmox_api_host }}:{{ proxmox_api_port }}/api2/json"
+
+  tasks:
+    - name: authenticate to proxmox api
+      ansible.builtin.uri:
+        url: "{{ proxmox_api }}/access/ticket"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          username: "{{ proxmox_api_user }}"
+          password: "{{ proxmox_api_password }}"
+        validate_certs: false
+      register: auth
+
+    - name: set auth headers
+      ansible.builtin.set_fact:
+        proxmox_headers:
+          Cookie: "PVEAuthCookie={{ auth.json.data.ticket }}"
+          CSRFPreventionToken: "{{ auth.json.data.CSRFPreventionToken }}"
+
+    - name: check if container already exists
+      ansible.builtin.uri:
+        url: "{{ proxmox_api }}/nodes/{{ proxmox_node }}/lxc/{{ ct_id }}/status/current"
+        method: GET
+        headers: "{{ proxmox_headers }}"
+        validate_certs: false
+        status_code: [200, 500]
+      register: ct_check
+
+    - name: create lxc container
+      ansible.builtin.uri:
+        url: "{{ proxmox_api }}/nodes/{{ proxmox_node }}/lxc"
+        method: POST
+        headers: "{{ proxmox_headers }}"
+        body_format: form-urlencoded
+        body:
+          vmid: "{{ ct_id }}"
+          hostname: "{{ ct_name }}"
+          ostemplate: "local:vztmpl/{{ ct_template }}"
+          cores: "{{ ct_cores }}"
+          memory: "{{ ct_memory }}"
+          rootfs: "{{ ct_storage }}:{{ ct_disk }}"
+          net0: "name=eth0,bridge={{ internal_bridge }},ip={{ ct_ip }}/{{ netmask }},gw={{ gateway }}"
+          password: "{{ ct_password }}"
+        validate_certs: false
+        timeout: 300
+      register: create_result
+      when: ct_check.status == 500
+
+    - name: wait for creation task to finish
+      ansible.builtin.uri:
+        url: "{{ proxmox_api }}/nodes/{{ proxmox_node }}/tasks/{{ create_result.json.data }}/status"
+        method: GET
+        headers: "{{ proxmox_headers }}"
+        validate_certs: false
+      register: task_status
+      until: task_status.json.data.status != "running"
+      retries: 60
+      delay: 5
+      when: create_result is not skipped
+
+    - name: fail if creation task failed
+      ansible.builtin.fail:
+        msg: "container creation failed: {{ task_status.json.data.exitstatus }}"
+      when:
+        - create_result is not skipped
+        - "'OK' not in task_status.json.data.exitstatus"
+        - "'WARNINGS' not in task_status.json.data.exitstatus"
+
+    - name: start container
+      ansible.builtin.uri:
+        url: "{{ proxmox_api }}/nodes/{{ proxmox_node }}/lxc/{{ ct_id }}/status/start"
+        method: POST
+        headers: "{{ proxmox_headers }}"
+        body_format: form-urlencoded
+        validate_certs: false
+      register: start_result
+
+    - name: wait for container to be running
+      ansible.builtin.uri:
+        url: "{{ proxmox_api }}/nodes/{{ proxmox_node }}/lxc/{{ ct_id }}/status/current"
+        method: GET
+        headers: "{{ proxmox_headers }}"
+        validate_certs: false
+      register: ct_status
+      until: ct_status.json.data.status == "running"
+      retries: 6
+      delay: 5
+
+    - name: next steps
+      ansible.builtin.debug:
+        msg:
+          - "{{ ct_name }} (vmid {{ ct_id }}, {{ ct_ip }}) is created and running"
+          - "root passwd: {{ ct_password }}"
+          - "run: ansible-playbook playbook.yml --start-at-task 'deploy hosts.conf'"
+          - "it will configure firehol, verify the web service, and set up the nginx rv proxy."
+...

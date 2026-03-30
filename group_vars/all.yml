@@ -1,0 +1,38 @@
+proxmox_api_host: "159.31.247.226"
+proxmox_api_port: 8006
+proxmox_api_user: "user@pam"
+proxmox_api_password: "useruser"
+proxmox_node: "pve"
+
+public_ip: "159.31.247.226"
+public_interface: "nic0"
+internal_bridge: "vmbr0"
+local_network: "10.0.0.0/24"
+netmask: 24
+gateway: "10.0.0.254"
+domain_suffix: "admx.osef"
+
+ssl_cert: "/etc/ssl/certs/ssl-cert-snakeoil.pem"
+ssl_key: "/etc/ssl/private/ssl-cert-snakeoil.key"
+certbot_root: "/var/www/certbot"
+
+# existing hosts (vm+ct) to not overlap
+existing_hosts:
+  vm1:
+    ip: "10.0.0.1"
+    ssh_dnat_port: 10001
+  ct1:
+    ip: "10.0.0.2"
+    ssh_dnat_port: 20001
+
+ct_id: 102
+ct_name: "ct2"
+ct_ip: "10.0.0.3"
+ct_ssh_dnat_port: 20002
+ct_template: "debian-12-turnkey-mediawiki_18.0-1_amd64.tar.gz"
+ct_storage: "local-lvm"
+ct_memory: 512
+ct_cores: 1
+ct_disk: 4
+ct_password: "coucou_m_maillardet"
+ct_ssh_pubkey: ""  # optional path to ssh public key file (e.g., ~/.ssh/id_rsa.pub)
